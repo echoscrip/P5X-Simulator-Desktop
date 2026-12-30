@@ -70,10 +70,12 @@ jobs:
       - *source
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .ccache
+          path: |
+            .ccache
+            .cache/desktop-tools
           key: ${{ matrix.platform }}-${{ github.run_id }}
           restore-keys: ${{ matrix.platform }}-
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache ninja-build
+      - run: sudo apt-get install -y -qq ccache ninja-build || { sudo apt-get update -qq && sudo apt-get install -y -qq ccache ninja-build; }
       - &desktop
         name: Run the release tool
         shell: bash
@@ -160,7 +162,7 @@ jobs:
       attestations: write
     environment:
       name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+      url: ${{ steps.second.outputs.page_url || steps.first.outputs.page_url }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -196,5 +198,13 @@ jobs:
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: desktop-release
-      - id: pages
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # GitHub does not always list the upload yet; without a second attempt the whole
+      # release would have to run again.
+      - id: first
+        continue-on-error: true
+        uses: &deploy actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - if: steps.first.outcome == 'failure'
+        run: sleep 30
+      - id: second
+        if: steps.first.outcome == 'failure'
+        uses: *deploy
