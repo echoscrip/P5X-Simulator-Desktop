@@ -154,6 +154,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
+      contents: write      # creates the GitHub release
       pages: write
       id-token: write      # signs the provenance and the Pages deployment
       attestations: write
@@ -178,6 +179,20 @@ jobs:
               --form "file=@$file" https://www.virustotal.com/api/v3/files \
               || echo "::warning::VirusTotal did not take $file"
           done
+      # Before the page: a failure here leaves the version unpublished, so the next run retries it.
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(jq -er .version desktop-release/latest.json)
+          files=(desktop-release/P5X-Simulator-* desktop-release/SHA256SUMS.txt)
+          if gh release view "$version" > /dev/null 2>&1; then
+            gh release upload "$version" "${files[@]}" --clobber
+          else
+            gh release create "$version" "${files[@]}" --title "P5X Simulator $version" \
+              --notes "Downloads for Windows, macOS and Linux. Installation help: https://p5x-simulator.com/download/"
+          fi
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: desktop-release
